@@ -56,7 +56,7 @@ Audit of `ns-3-dev/src/olsr/model/olsr-header.h` and `olsr-header.cc` (RFC 3626 
 | `MessageHeader::Hello` (fixed) | 4 bytes | `Reserved` (`WriteU16(0)`) | 2 bytes (16 bits) | No (requires 24 B as `float`, 48 B as `double`, or ≥ 12 B at 16-bit fixed-point) |
 | `Hello::LinkMessage` (per group) | 4 + 4·k bytes | `Reserved` (`WriteU8(0)`) | 1 byte (8 bits), absent when 0 neighbors | No |
 
-**Design decision:** `olsr-header.h` and `olsr-header.cc` remain unmodified to preserve RFC 3626 compatibility. Each node records its `(x, y, z)` position and `(vx, vy, vz)` velocity into a shared snapshot map (`RoutingProtocol::GetMobilitySnapshots()`) whenever `SendHello()` executes in `let` mode, providing neighbor mobility snapshots at `HELLO` cadence during `MprComputation()`.
+**Design decision:** `olsr-header.h` and `olsr-header.cc` remain unmodified, preserving the RFC 3626 packet format. Each node records its `(x, y, z)` position, `(vx, vy, vz)` velocity, and timestamp into a shared simulator-level table (`RoutingProtocol::GetMobilitySnapshots()`) whenever `SendHello()` executes in `let` mode (note: because mobility data is shared via this simulator table rather than transmitted over the air, its transmission overhead and packet loss are not modeled). During `MprComputation()`, each neighbor's stored position is forward-extrapolated by $\Delta t = t_{\text{now}} - t_{\text{snapshot}}$ ($p_j(t_{\text{now}}) = p_j + v_j \Delta t$) so both nodes are evaluated at the same instant.
 
 ---
 
@@ -79,13 +79,13 @@ Measured in the connected `1500×1500×300 m` scenario:
 
 | Mode | `LetThreshold` (s) | PDR (%) | Throughput (Kbps) | Delay (ms) | Routing Overhead | `let_filtered_count` | `uncovered_n2_count` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `standard` | — | 45.10 | 37.00 | 7.67 | 2.759 | 0 | 0 |
-| `let` | 0.0 | 46.77 | 38.32 | 10.15 | 3.182 | 86,013 | 53,361 |
-| `let` | **2.0** | **46.54** | **38.14** | **8.78** | **3.441** | **129,338** | **79,200** |
-| `let` | 5.0 | 45.85 | 37.61 | 8.72 | 3.500 | 198,407 | 115,840 |
-| `let` | 10.0 | 44.72 | 36.65 | 7.83 | 2.736 | 314,496 | 198,311 |
+| `standard` | — | 45.10 | 37.00 | 7.67 | 2.76 | 0 | 0 |
+| `let` | 0.0 | 45.24 | 37.07 | 8.90 | 3.24 | 88,491 | 54,810 |
+| `let` | **2.0** | **46.88** | **38.45** | **8.24** | **3.48** | **132,412** | **79,748** |
+| `let` | 5.0 | 45.54 | 37.31 | 9.72 | 3.55 | 201,645 | 116,692 |
+| `let` | 10.0 | 44.27 | 36.31 | 8.20 | 2.68 | 316,606 | 199,428 |
 
-`LetThreshold = 2.0 s` (equal to `HelloInterval`) was selected: `0.0 s` filters only already out-of-range links without utilizing velocity prediction, whereas `5.0–10.0 s` over-filters candidates and degrades PDR below standard OLSR at `10.0 s`.
+`LetThreshold = 2.0 s` (equal to `HelloInterval`) is the clear peak in PDR (`46.88%`, `+1.78 pp` over standard OLSR) and throughput (`38.45 Kbps`) while yielding lower delay than `0.0 s` and `5.0 s`; `10.0 s` over-filters candidates and degrades PDR below standard OLSR.
 
 ---
 
@@ -115,4 +115,4 @@ Measured in the connected `1500×1500×300 m` scenario:
 1. **`3000×3000×3000 m` scenario (`results/summary.csv`, `plots/`):**
    A `500 m` sphere occupies ~1.94% of the $3000^3\text{ m}^3$ volume. Measured average node degree ranges from **0.16** (10 nodes) to **0.78** (50 nodes), with 2-hop neighbor existence between **1.5%** and **20.8%**. Because the topology is mostly partitioned, both `standard` and `let` yield **1.18%–3.53% PDR** with negligible difference.
 2. **Connected `1500×1500×300 m` scenario (`results/connected_summary.csv`, `plots/connected/`):**
-   Average node degree ranges from **2.27** to **12.14**, with **66.2%–99.9%** 2-hop neighbor existence. Across all 10 tested `(nNodes, speed)` configurations, `let` achieves consistently higher PDR (`+0.41` to `+1.82` percentage points) and throughput than `standard` (e.g., `47.33%` vs. `45.51%` at 20 nodes / 20 m/s; `65.67%` vs. `64.43%` at 50 nodes / 20 m/s; `47.66%` vs. `46.75%` at 30 nodes / 30 m/s). Filtering unstable high-degree candidates increases MPR set size and TC forwarding, resulting in higher routing overhead (`3.39` vs. `2.76` at 30 nodes / 20 m/s) and ~`0.5–1.3 ms` higher delay at most points.
+   Average node degree ranges from **2.27** to **12.14**, with **66.2%–99.9%** 2-hop neighbor existence. `let` achieved a higher mean PDR (`+0.44` to `+1.78` percentage points) and mean throughput in all 10 tested `(nNodes, speed)` configurations (e.g., `57.43%` vs. `55.79%` at 30 nodes / 20 m/s; `66.13%` vs. `64.43%` at 50 nodes / 20 m/s; `35.26%` vs. `34.04%` at 30 nodes / 50 m/s), although the gains are small and only 5 of 10 settings are statistically significant ($p < 0.05$, paired $t$-test with 5 seeds). Routing overhead increases (`3.41` vs. `2.76` at 30 nodes / 20 m/s), likely due to larger MPR sets when unstable high-degree candidates are filtered out, while delay is slightly lower at 20–30 m/s (`9.12` vs. `9.27 ms` and `8.78` vs. `8.91 ms`) and higher at high density (`13.82` vs. `11.45 ms` at 50 nodes).

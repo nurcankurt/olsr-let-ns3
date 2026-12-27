@@ -930,9 +930,15 @@ RoutingProtocol::MprComputation()
                 auto snapIt = snaps.find(neighbor->neighborMainAddr);
                 if (snapIt != snaps.end())
                 {
+                    // Extrapolate neighbor position forward from its last HELLO timestamp to now
+                    const double dt =
+                        std::max(0.0, (Simulator::Now() - snapIt->second.timestamp).GetSeconds());
+                    const Vector estPosJ(snapIt->second.position.x + snapIt->second.velocity.x * dt,
+                                         snapIt->second.position.y + snapIt->second.velocity.y * dt,
+                                         snapIt->second.position.z + snapIt->second.velocity.z * dt);
                     const double let = ComputeLet3D(posI,
                                                     velI,
-                                                    snapIt->second.position,
+                                                    estPosJ,
                                                     snapIt->second.velocity,
                                                     m_txRange);
                     if (let < m_letThreshold)
