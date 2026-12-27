@@ -1,0 +1,18 @@
+.venv/
+.clangd
+.vscode/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Track only the 3 modified OLSR source files inside ns-3-dev/
+ns-3-dev/*
+!ns-3-dev/src/
+ns-3-dev/src/*
+!ns-3-dev/src/olsr/
+ns-3-dev/src/olsr/*
+!ns-3-dev/src/olsr/CMakeLists.txt
+!ns-3-dev/src/olsr/model/
+ns-3-dev/src/olsr/model/*
+!ns-3-dev/src/olsr/model/olsr-routing-protocol.h
+!ns-3-dev/src/olsr/model/olsr-routing-protocol.cc
